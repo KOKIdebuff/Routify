@@ -11,7 +11,7 @@ import {
 interface TripParamCardProps {
   card: EmbeddedCard;
   sessionId: string;
-  onSubmit: (action: CardActionPayload, ledger: ConstraintsLedger) => void;
+  onSubmit: (action: CardActionPayload, ledger: ConstraintsLedger) => void | Promise<void>;
   onReopen: (cardId: string) => void;
 }
 
@@ -72,7 +72,7 @@ export const TripParamCard: React.FC<TripParamCardProps> = ({
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || card.status !== 'active') return;
 
@@ -133,19 +133,22 @@ export const TripParamCard: React.FC<TripParamCardProps> = ({
       prebooked,
     };
 
-    onSubmit(
-      {
-        action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        session_id: sessionId,
-        card_id: card.card_id,
-        card_type: 'trip_param',
-        card_version: card.card_version,
-        base_version: card.base_version,
-        payload: { ...nextLedger },
-      },
-      nextLedger
-    );
-    window.setTimeout(() => setSubmitting(false), 300);
+    try {
+      await onSubmit(
+        {
+          action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          session_id: sessionId,
+          card_id: card.card_id,
+          card_type: 'trip_param',
+          card_version: card.card_version,
+          base_version: card.base_version,
+          payload: { ...nextLedger },
+        },
+        nextLedger
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (card.status === 'invalidated') {

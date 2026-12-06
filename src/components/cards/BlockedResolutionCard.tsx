@@ -9,7 +9,7 @@ import {
 interface BlockedResolutionCardProps {
   card: EmbeddedCard;
   sessionId: string;
-  onResolve: (action: CardActionPayload, resolution: BlockedResolutionAction) => void;
+  onResolve: (action: CardActionPayload, resolution: BlockedResolutionAction) => void | Promise<void>;
 }
 
 export const BlockedResolutionCard: React.FC<BlockedResolutionCardProps> = ({
@@ -32,21 +32,25 @@ export const BlockedResolutionCard: React.FC<BlockedResolutionCardProps> = ({
     );
   }
 
-  const handleSelect = (res: BlockedResolutionAction) => {
+  const handleSelect = async (res: BlockedResolutionAction) => {
     if (card.status !== 'active' || selectedId) return;
     setSelectedId(res.id);
-    onResolve(
-      {
-        action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        session_id: sessionId,
-        card_id: card.card_id,
-        card_type: 'blocked_resolve',
-        card_version: card.card_version,
-        base_version: card.base_version,
-        payload: { resolution_id: res.id },
-      },
-      res
-    );
+    try {
+      await onResolve(
+        {
+          action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          session_id: sessionId,
+          card_id: card.card_id,
+          card_type: 'blocked_resolve',
+          card_version: card.card_version,
+          base_version: card.base_version,
+          payload: { resolution_id: res.id },
+        },
+        res
+      );
+    } finally {
+      setSelectedId(null);
+    }
   };
 
   return (

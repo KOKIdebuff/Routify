@@ -6,3 +6,14 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Backend runtime artifacts
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+server.js
+verification-report.json
+
+# Local verification output (--out tmp/...)
+tmp/

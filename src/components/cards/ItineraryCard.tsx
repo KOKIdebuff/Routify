@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -30,7 +30,7 @@ interface ItineraryCardProps {
   latestUndoEntry?: UndoEntry | null;
   onUndoLastEdit?: () => void;
   onTogglePin: (cardId: string, dayIndex: number, nodeId: string) => void;
-  getSwapCandidates: (dayIndex: number, nodeId: string) => SwapCandidateOption[];
+  getSwapCandidates: (dayIndex: number, nodeId: string) => Promise<SwapCandidateOption[]>;
   onApplySwapCandidate: (
     cardId: string,
     dayIndex: number,
@@ -45,6 +45,14 @@ interface ItineraryCardProps {
     direction: 'up' | 'down'
   ) => void;
 }
+
+interface CandidateState {
+  status: 'loading' | 'ready' | 'error';
+  items: SwapCandidateOption[];
+  message?: string;
+}
+
+type CandidateStateMap = Record<string, CandidateState>;
 
 export const ItineraryCard: React.FC<ItineraryCardProps> = ({
   card,
@@ -63,9 +71,39 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
   const [activeDay, setActiveDay] = useState(1);
   const [imgFailed, setImgFailed] = useState(false);
   const [expandedSwapNodes, setExpandedSwapNodes] = useState<Set<string>>(() => new Set());
+  const [candidateStates, setCandidateStates] = useState<CandidateStateMap>({});
+  const candidateRequestRef = useRef<Record<string, number>>({});
 
   const activeDryRun =
     pendingDryRun && pendingDryRun.card_id === card.card_id ? pendingDryRun : null;
+
+  const loadSwapCandidates = async (dayIndex: number, nodeId: string) => {
+    const key = `${dayIndex}:${nodeId}`;
+    const requestId = (candidateRequestRef.current[key] ?? 0) + 1;
+    candidateRequestRef.current[key] = requestId;
+    setCandidateStates((prev) => ({
+      ...prev,
+      [key]: { status: 'loading', items: [] },
+    }));
+    try {
+      const items = await getSwapCandidates(dayIndex, nodeId);
+      if (candidateRequestRef.current[key] !== requestId) return;
+      setCandidateStates((prev) => ({
+        ...prev,
+        [key]: { status: 'ready', items },
+      }));
+    } catch (error) {
+      if (candidateRequestRef.current[key] !== requestId) return;
+      setCandidateStates((prev) => ({
+        ...prev,
+        [key]: {
+          status: 'error',
+          items: [],
+          message: error instanceof Error ? error.message : '查询失败',
+        },
+      }));
+    }
+  };
 
   useEffect(() => {
     if (activeDryRun) {
@@ -79,13 +117,15 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
     }
   }, [activeDryRun]);
 
-  const toggleSwapExpand = (nodeId: string) => {
+  const toggleSwapExpand = (dayIndex: number, nodeId: string) => {
+    const willExpand = !expandedSwapNodes.has(nodeId);
     setExpandedSwapNodes((prev) => {
       const next = new Set(prev);
       if (next.has(nodeId)) next.delete(nodeId);
       else next.add(nodeId);
       return next;
     });
+    if (willExpand) void loadSwapCandidates(dayIndex, nodeId);
   };
 
   const handleSelectCandidate = (
@@ -451,7 +491,7 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => toggleSwapExpand(node.node_id)}
+                                  onClick={() => toggleSwapExpand(currentDay.day_index, node.node_id)}
                                   title="展开备选推荐"
                                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                     expandedSwapNodes.has(node.node_id)
@@ -481,10 +521,28 @@ export const ItineraryCard: React.FC<ItineraryCardProps> = ({
 
                   {/* Inline 3-Option Selection Strip (zero pills, strict single-line rows) */}
                   {!isHistorical && !node.is_pinned && node.category !== 'flight' && expandedSwapNodes.has(node.node_id) && (() => {
-                    const candidates = getSwapCandidates(currentDay.day_index, node.node_id);
+                    const candidateKey = `${currentDay.day_index}:${node.node_id}`;
+                    const candidateState = candidateStates[candidateKey];
+                    const candidates = candidateState?.items ?? [];
                     return (
                       <div className="-mx-6 -mb-4 mt-3.5 border-t border-[#E7E2D8] bg-[#F4F0E8]/65 px-6">
-                        {candidates.length === 0 ? (
+                        {!candidateState || candidateState.status === 'loading' ? (
+                          <div className="flex items-center gap-2 py-2.5 text-xs text-[#78716C]">
+                            <RefreshCw className="h-3 w-3 animate-spin" />
+                            正在查询可替换方案…
+                          </div>
+                        ) : candidateState.status === 'error' ? (
+                          <div className="flex items-center justify-between gap-3 py-2.5 text-xs text-[#B45309]">
+                            <span>查询可替换方案失败：{candidateState.message || '未知错误'}</span>
+                            <button
+                              type="button"
+                              onClick={() => void loadSwapCandidates(currentDay.day_index, node.node_id)}
+                              className="rounded-md border border-[#B45309]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#B45309] hover:bg-[#FEF3C7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              重试
+                            </button>
+                          </div>
+                        ) : candidates.length === 0 ? (
                           <div className="py-2.5 text-xs text-[#78716C]">
                             当前行程已覆盖同类别合规推荐，暂无其他替代方案。
                           </div>

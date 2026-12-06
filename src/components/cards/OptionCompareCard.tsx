@@ -5,7 +5,7 @@ import { CardActionPayload, EmbeddedCard, OptionItem } from '../../types/routify
 interface OptionCompareCardProps {
   card: EmbeddedCard;
   sessionId: string;
-  onSelect: (action: CardActionPayload, option: OptionItem) => void;
+  onSelect: (action: CardActionPayload, option: OptionItem) => void | Promise<void>;
 }
 
 export const OptionCompareCard: React.FC<OptionCompareCardProps> = ({
@@ -43,21 +43,25 @@ export const OptionCompareCard: React.FC<OptionCompareCardProps> = ({
     );
   }
 
-  const handleLock = (option: OptionItem) => {
+  const handleLock = async (option: OptionItem) => {
     if (card.status !== 'active' || processingId) return;
     setProcessingId(option.id);
-    onSelect(
-      {
-        action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        session_id: sessionId,
-        card_id: card.card_id,
-        card_type: 'option_compare',
-        card_version: card.card_version,
-        base_version: card.base_version,
-        payload: { option_id: option.id },
-      },
-      option
-    );
+    try {
+      await onSelect(
+        {
+          action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          session_id: sessionId,
+          card_id: card.card_id,
+          card_type: 'option_compare',
+          card_version: card.card_version,
+          base_version: card.base_version,
+          payload: { option_id: option.id },
+        },
+        option
+      );
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   return (

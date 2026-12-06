@@ -10,7 +10,7 @@ interface ConflictConfirmCardProps {
     option: ConflictOption,
     slotKey: string,
     conflictId: string
-  ) => void;
+  ) => void | Promise<void>;
 }
 
 export const ConflictConfirmCard: React.FC<ConflictConfirmCardProps> = ({
@@ -24,23 +24,27 @@ export const ConflictConfirmCard: React.FC<ConflictConfirmCardProps> = ({
 
   const isDisabled = card.status !== 'active' || selectedId !== null;
 
-  const handlePick = (option: ConflictOption) => {
+  const handlePick = async (option: ConflictOption) => {
     if (isDisabled) return;
     setSelectedId(option.id);
-    onResolve(
-      {
-        action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        session_id: sessionId,
-        card_id: card.card_id,
-        card_type: 'conflict_confirm',
-        card_version: card.card_version,
-        base_version: card.base_version,
-        payload: { selected_option_id: option.id },
-      },
-      option,
-      data.slot_key,
-      data.conflict_id
-    );
+    try {
+      await onResolve(
+        {
+          action_id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          session_id: sessionId,
+          card_id: card.card_id,
+          card_type: 'conflict_confirm',
+          card_version: card.card_version,
+          base_version: card.base_version,
+          payload: { selected_option_id: option.id },
+        },
+        option,
+        data.slot_key,
+        data.conflict_id
+      );
+    } finally {
+      setSelectedId(null);
+    }
   };
 
   if (card.status === 'invalidated') {

@@ -15,7 +15,8 @@ import { TripParamCard } from './components/cards/TripParamCard';
 import { HistorySidebar } from './components/HistorySidebar';
 import { TripDrawer } from './components/TripDrawer';
 import { WelcomeView } from './components/WelcomeView';
-import { useRoutifyHarness } from './hooks/useRoutifyHarness';
+import { ApiStatusBanner } from './components/ApiStatusBanner';
+import { useRoutifyApi } from './hooks/useRoutifyApi';
 
 export default function App() {
   const {
@@ -45,7 +46,12 @@ export default function App() {
     createNewDraft,
     deleteDraft,
     resetMemories,
-  } = useRoutifyHarness();
+    isLoading,
+    hasSnapshot,
+    error,
+    dismissError,
+    retryBootstrap,
+  } = useRoutifyApi();
 
   const [input, setInput] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -56,6 +62,43 @@ export default function App() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, isStreaming]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FBF9F5] text-[#1C1917]">
+        <div className="flex flex-col items-center gap-3 text-sm text-[#57534E]">
+          <Loader2 className="h-5 w-5 animate-spin text-[#14532D]" />
+          <span>正在连接 Routify 后端…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasSnapshot && error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FBF9F5] px-4 text-[#1C1917]">
+        <div className="w-full max-w-md rounded-xl border border-[#E7E2D8] bg-white p-6">
+          <h1 className="font-editorial text-lg font-medium">后端连接失败</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#57534E]">
+            {error.message}
+          </p>
+          {(error.code || error.requestId) && (
+            <p className="mt-2 font-mono text-[11px] text-[#A8A29E]">
+              {error.code}
+              {error.requestId ? ` · ${error.requestId}` : ''}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={retryBootstrap}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#14532D] px-4 py-2 text-xs font-medium text-white hover:bg-[#166534] transition-colors cursor-pointer"
+          >
+            重试连接
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,6 +187,8 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <ApiStatusBanner error={error} onDismiss={dismissError} />
 
       {/* Workspace Body: Collapsible Left History Sidebar + Centered Conversation Flow */}
       <div className="flex flex-1 min-w-0">
@@ -295,12 +340,13 @@ export default function App() {
                         ? '试试说：“把第1天餐厅换一下”、“预算加到10000”或“改去成都”'
                         : '告诉我目的地、天数、预算或同行人要求...'
                   }
-                  className="h-10 flex-1 rounded-lg border border-[#E7E2D8] bg-white px-4 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#14532D] focus:outline-none"
+                  className="h-10 flex-1 rounded-lg border border-[#E7E2D8] bg-white px-4 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#14532D] focus:outline-none disabled:bg-[#F4F0E8] disabled:text-[#A8A29E]"
+                  disabled={isStreaming}
                 />
 
                 <button
                   type="submit"
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || isStreaming}
                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#14532D] px-4 text-xs font-medium text-white hover:bg-[#166534] disabled:bg-[#D6CEBE] disabled:text-white/80 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Send className="h-3.5 w-3.5" />
