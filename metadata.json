@@ -1,0 +1,6 @@
+{
+  "name": "Routify",
+  "description": "Routify 多约束长程旅行规划助手 — 支持可锁定行程、20 条确定性约束校验、记忆冲突轻确认与局部微调的对话式规划原型。",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
